@@ -1,0 +1,18 @@
+[Unit]
+Description=Reportes locales de MonitorTareasDiarias
+After=local-fs.target
+
+[Service]
+Type=simple
+User=monitor-tareas
+Group=monitor-tareas
+ExecStart=/usr/local/bin/monitor-service run
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/monitor-tareas-diarias/private
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

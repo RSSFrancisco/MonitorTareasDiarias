@@ -1,0 +1,55 @@
+name: Compilar MonitorTareasDiarias
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar Rust
+        run: rustup update stable
+      - name: Instalar dependencias de Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config clang libclang-dev libpipewire-0.3-dev \
+            libwayland-dev libxcb1-dev libxcb-randr0-dev libxrandr-dev libdbus-1-dev libxkbcommon-dev libegl-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+      - name: Verificar el servicio y compilar la aplicación
+        run: cargo +stable test --all-targets
+      - name: Construir binarios de entrega
+        if: github.event_name == 'workflow_dispatch'
+        run: cargo +stable build --release --bins
+      - name: Preparar aplicación para macOS
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'macOS'
+        run: |
+          mkdir -p 'dist/MonitorTareasDiarias.app/Contents/MacOS'
+          cp deploy/macos/Info.plist 'dist/MonitorTareasDiarias.app/Contents/Info.plist'
+          cp target/release/monitor-desktop 'dist/MonitorTareasDiarias.app/Contents/MacOS/'
+          cp target/release/monitor-service dist/
+          codesign --force --sign - 'dist/MonitorTareasDiarias.app'
+          tar -C dist -czf MonitorTareasDiarias-macOS.tar.gz MonitorTareasDiarias.app monitor-service
+      - name: Empaquetar binarios de Linux
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'Linux'
+        run: tar -C target/release -czf MonitorTareasDiarias-Linux.tar.gz monitor-desktop monitor-service
+      - name: Empaquetar binarios de Windows
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'Windows'
+        run: Compress-Archive -Path target/release/monitor-desktop.exe,target/release/monitor-service.exe -DestinationPath MonitorTareasDiarias-Windows.zip
+      - name: Guardar paquete
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MonitorTareasDiarias-${{ matrix.os }}
+          path: MonitorTareasDiarias-*
+          if-no-files-found: error
