@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15]
+        os: [ubuntu-24.04, windows-2025, macos-26]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -29,17 +29,11 @@ jobs:
       - name: Verificar el servicio y compilar la aplicación
         run: cargo +stable test --all-targets
       - name: Construir binarios de entrega
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && runner.os != 'macOS'
         run: cargo +stable build --release --bins
-      - name: Preparar aplicación para macOS
+      - name: Compilar y verificar la imagen de disco de macOS
         if: github.event_name == 'workflow_dispatch' && runner.os == 'macOS'
-        run: |
-          mkdir -p 'dist/MonitorTareasDiarias.app/Contents/MacOS'
-          cp deploy/macos/Info.plist 'dist/MonitorTareasDiarias.app/Contents/Info.plist'
-          cp target/release/monitor-desktop 'dist/MonitorTareasDiarias.app/Contents/MacOS/'
-          cp target/release/monitor-service dist/
-          codesign --force --sign - 'dist/MonitorTareasDiarias.app'
-          tar -C dist -czf MonitorTareasDiarias-macOS.tar.gz MonitorTareasDiarias.app monitor-service
+        run: bash deploy/macos/build-dmg.sh
       - name: Empaquetar binarios de Linux
         if: github.event_name == 'workflow_dispatch' && runner.os == 'Linux'
         run: tar -C target/release -czf MonitorTareasDiarias-Linux.tar.gz monitor-desktop monitor-service
@@ -51,5 +45,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: MonitorTareasDiarias-${{ matrix.os }}
-          path: MonitorTareasDiarias-*
+          path: |
+            MonitorTareasDiarias-Linux.tar.gz
+            MonitorTareasDiarias-Windows.zip
+            dist/MonitorTareasDiarias-macOS-*.dmg
           if-no-files-found: error
